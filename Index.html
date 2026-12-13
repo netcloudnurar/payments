@@ -1,0 +1,1641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NETCLOUD NURAR | Easypaisa Payment Verifier</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- PDF.js for 100% Client-Side Local Bank Statement Parsing (Zero API Tokens) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <!-- Tesseract.js for Scanned / Image-Only PDF Statements (100% Local, Zero API Tokens) -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script>
+        if (window.pdfjsLib) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            green: '#00A859',
+                            darkGreen: '#007A40',
+                            blue: '#0F172A',
+                            accent: '#38BDF8'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Top Navigation Header -->
+    <header class="bg-slate-900 text-white shadow-lg border-b border-slate-800 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-md">
+                    <i class="fa-solid fa-wifi text-white text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="font-extrabold text-lg sm:text-xl tracking-tight text-white leading-none">
+                        NETCLOUD <span class="text-emerald-400">NURAR</span>
+                    </h1>
+                    <p class="text-[11px] text-slate-400 font-medium tracking-wider uppercase mt-0.5">Local Statement-Only Payment Verifier</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center space-x-2 sm:space-x-4">
+                <button onclick="openSettingsModal()" class="text-xs sm:text-sm bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg border border-slate-700 transition flex items-center gap-2">
+                    <i class="fa-solid fa-sliders text-emerald-400"></i>
+                    <span class="hidden sm:inline">Account Settings</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        
+        <!-- Merchant Info Banner -->
+        <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/80 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-start sm:items-center gap-3.5">
+                <div class="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
+                    <i class="fa-solid fa-shield-halved text-lg"></i>
+                </div>
+                <div>
+                    <h2 class="text-sm sm:text-base font-bold text-slate-800">100% Local PDF Statement Receipt Verifier</h2>
+                    <p class="text-xs sm:text-sm text-slate-500">
+                        Receiver Account: <span id="bannerReceiverName" class="font-semibold text-slate-700">Muhammad Tayyab Khan / NETCLOUD NURAR</span> 
+                        (<span id="bannerReceiverAccount" class="font-mono text-emerald-600 font-medium">03138504384</span>)
+                    </p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs text-slate-600 bg-slate-100 px-3 py-1.5 rounded-lg self-start sm:self-auto">
+                <span id="engineStatusDot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span id="engineStatusText">100% Local Statement Mode (No API)</span>
+                <span class="text-slate-300">|</span>
+                <span title="Checks performed today" class="font-semibold text-slate-700">Today: <span id="dailyChecksCount">0</span> checks</span>
+            </div>
+        </div>
+
+        <!-- Easypaisa Bank Statement Local Loader Bar (Matches UI Style) -->
+        <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/80 mb-6 flex flex-col gap-4">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div class="flex items-start sm:items-center gap-3.5">
+                    <div class="w-10 h-10 rounded-full bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 border border-sky-100">
+                        <i class="fa-solid fa-file-pdf text-lg"></i>
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h3 class="text-sm sm:text-base font-bold text-slate-800">Easypaisa Statement Cross-Matcher</h3>
+                            <span id="statementStatusBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">No PDF Loaded</span>
+                        </div>
+                        <p id="statementSubText" class="text-xs text-slate-500 mt-0.5">
+                            Upload your Easypaisa PDF statement to verify receipts 100% locally (0 API tokens used).
+                        </p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 self-start md:self-auto">
+                    <select id="pdfPageLimitSelect" title="Pages to scan from PDF" class="text-xs font-semibold bg-slate-100 text-slate-700 px-2.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none">
+                        <option value="ALL" selected>All Pages (Fast)</option>
+                        <option value="15">First 15 Pages</option>
+                        <option value="40">First 40 Pages</option>
+                        <option value="100">First 100 Pages</option>
+                    </select>
+                    <input type="password" id="pdfPasswordInput" maxlength="12" placeholder="PDF Password (e.g. 4 digits)" title="Enter PDF password if protected" class="w-36 sm:w-40 text-xs font-mono bg-slate-50 text-slate-800 px-3 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+                    <input type="file" id="statementPdfInput" accept=".pdf,application/pdf,application/x-pdf,*" class="hidden">
+                    <label for="statementPdfInput" id="uploadStatementBtn" class="cursor-pointer text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-2.5 rounded-xl shadow-xs transition flex items-center gap-2">
+                        <i class="fa-solid fa-upload text-emerald-400"></i>
+                        <span id="uploadStatementBtnText">Load Statement PDF</span>
+                    </label>
+                    <button type="button" id="clearStatementBtn" onclick="clearLoadedStatement()" class="hidden text-xs font-semibold bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-600 px-3 py-2.5 rounded-xl border border-slate-200 transition">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Direct Instant Statement Search Bar (Works without Screenshot or API Key) -->
+            <div id="statementQuickSearchBar" class="hidden pt-3.5 border-t border-slate-100">
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <div class="relative flex-grow">
+                        <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="statementSearchInput" oninput="searchLoadedStatement()" placeholder="Instant Statement Lookup: Type 11-digit TID, Amount (e.g. 3500), Sender Name or Last 4 Digits..." class="w-full text-xs sm:text-sm pl-9 pr-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-slate-50">
+                    </div>
+                    <button onclick="clearStatementSearch()" class="text-xs font-semibold px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition shrink-0">
+                        Clear Search
+                    </button>
+                </div>
+                <div id="statementSearchResults" class="hidden mt-2.5 max-h-48 overflow-y-auto divide-y divide-slate-100 border border-slate-200/80 rounded-xl bg-slate-50/70 text-xs"></div>
+            </div>
+        </div>
+
+        <!-- Two-Column Workspace -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8">
+            
+            <!-- Left Column: Upload & Image Preview (5 cols on lg) -->
+            <div class="lg:col-span-5 flex flex-col gap-5">
+                <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200/80">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-bold text-slate-800 text-base flex items-center gap-2">
+                            <i class="fa-solid fa-file-invoice-dollar text-emerald-600"></i>
+                            1. Upload Screenshot
+                        </h3>
+                        <button id="resetBtn" onclick="resetApp()" class="hidden text-xs text-slate-500 hover:text-red-600 font-medium transition flex items-center gap-1">
+                            <i class="fa-solid fa-rotate-right"></i> Clear
+                        </button>
+                    </div>
+
+                    <!-- Drag & Drop / File Upload Zone -->
+                    <div id="dropZone" class="border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-2xl p-6 sm:p-8 text-center cursor-pointer transition-all bg-slate-50/50 hover:bg-emerald-50/30 group relative">
+                        <input type="file" id="fileInput" accept="image/*" multiple class="hidden">
+                        
+                        <div id="uploadPlaceholder" class="space-y-3">
+                            <div class="w-14 h-14 rounded-2xl bg-emerald-100/80 text-emerald-600 mx-auto flex items-center justify-center group-hover:scale-105 transition-transform">
+                                <i class="fa-solid fa-cloud-arrow-up text-2xl"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm font-semibold text-slate-700">Tap to upload or drag & drop (Single or Multiple)</p>
+                                <p class="text-xs text-slate-400 mt-1">Select 1 or more screenshots from phone gallery • Easypaisa, JazzCash, Meezan, UBL & all banks</p>
+                            </div>
+                            <div class="pt-2">
+                                <span class="inline-block text-xs font-medium bg-white border border-slate-200 text-slate-600 px-3 py-1.5 rounded-lg shadow-xs">
+                                    Select Customer Screenshot(s)
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Image Preview Container -->
+                        <div id="previewContainer" class="hidden relative">
+                            <img id="imagePreview" src="" alt="Receipt Preview" class="max-h-96 mx-auto rounded-xl shadow-md object-contain border border-slate-200">
+                            <div id="multiQueueStrip" class="hidden mt-3 flex flex-wrap items-center justify-center gap-2"></div>
+                            <div class="mt-3 text-xs text-slate-500 flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-image text-emerald-600"></i>
+                                <span id="fileNameDisplay" class="truncate max-w-[260px]">receipt.jpg</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Optional Customer Expected Amount / Username Check -->
+                    <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Customer ID / PPPoE (Optional)</label>
+                            <input type="text" id="customerRefInput" placeholder="e.g. ali_khan_net" class="w-full text-sm px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-slate-50">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Expected Amount Rs. (Optional)</label>
+                            <input type="number" id="expectedAmountInput" placeholder="e.g. 2500" class="w-full text-sm px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-slate-50">
+                        </div>
+                    </div>
+
+                    <!-- Verify Action Button -->
+                    <button id="verifyBtn" onclick="analyzeReceipt()" disabled class="mt-5 w-full py-3.5 px-4 rounded-xl font-bold text-sm text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-magnifying-glass-chart"></i>
+                        <span>Verify Against PDF Statement</span>
+                    </button>
+                </div>
+
+                <!-- Local Statement Verification Info Card -->
+                <div class="bg-slate-900 text-slate-300 rounded-2xl p-5 shadow-sm border border-slate-800">
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-400 mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-building-columns"></i> How Statement Verification Works
+                    </h4>
+                    <ul class="space-y-2 text-xs text-slate-300">
+                        <li class="flex items-start gap-2">
+                            <i class="fa-solid fa-check text-emerald-400 mt-0.5"></i>
+                            <span><strong>Zero AI / Zero API Key:</strong> Runs 100% locally in your browser without any external API keys or limits.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <i class="fa-solid fa-check text-emerald-400 mt-0.5"></i>
+                            <span><strong>Direct TID Cross-Match:</strong> Reads the 11-digit Transaction ID from the screenshot and matches it directly inside your Easypaisa PDF statement.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <i class="fa-solid fa-check text-emerald-400 mt-0.5"></i>
+                            <span><strong>Cross-Bank / Raast Match:</strong> For Meezan, UBL, JazzCash, HBL & SadaPay receipts, matches Amount + Sender Name / Last 4 Digits against your statement credits.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <i class="fa-solid fa-check text-emerald-400 mt-0.5"></i>
+                            <span><strong>Duplicate Receipt Block:</strong> Automatically flags if a customer re-sends an old screenshot already saved in your verification log.</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Right Column: Verification Report & Logs (7 cols on lg) -->
+            <div class="lg:col-span-7 flex flex-col gap-6">
+                
+                <!-- Empty / Initial State -->
+                <div id="emptyResultState" class="bg-white rounded-2xl p-8 sm:p-12 shadow-sm border border-slate-200/80 text-center flex flex-col items-center justify-center min-h-[380px]">
+                    <div class="w-16 h-16 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mb-4">
+                        <i class="fa-solid fa-receipt text-3xl"></i>
+                    </div>
+                    <h3 class="text-base sm:text-lg font-bold text-slate-700">No Receipt Analyzed Yet</h3>
+                    <p class="text-xs sm:text-sm text-slate-500 max-w-md mt-1.5">
+                        Upload any Pakistani bank or mobile wallet screenshot (Easypaisa, Meezan, UBL, JazzCash, etc.) on the left and click <strong>Verify Payment Screenshot</strong>.
+                    </p>
+                </div>
+
+                <!-- Loading State -->
+                <div id="loadingState" class="hidden bg-white rounded-2xl p-8 sm:p-12 shadow-sm border border-slate-200/80 text-center flex flex-col items-center justify-center min-h-[380px]">
+                    <div class="relative w-16 h-16 mb-5">
+                        <div class="absolute inset-0 rounded-full border-4 border-emerald-100"></div>
+                        <div class="absolute inset-0 rounded-full border-4 border-emerald-600 border-t-transparent animate-spin"></div>
+                        <div class="absolute inset-0 flex items-center justify-center text-emerald-600">
+                            <i class="fa-solid fa-shield-virus text-xl"></i>
+                        </div>
+                    </div>
+                    <h3 class="text-base sm:text-lg font-bold text-slate-800">Running Forensic Scan...</h3>
+                    <p id="loadingStepText" class="text-xs sm:text-sm text-slate-500 mt-1.5">Inspecting pixel consistency, font rendering & transaction ID...</p>
+                </div>
+
+                <!-- Verification Results Card -->
+                <div id="resultCard" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                    
+                    <!-- Verdict Banner -->
+                    <div id="verdictBanner" class="p-5 sm:p-6 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div class="flex items-center gap-4">
+                            <div id="verdictIconBox" class="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center text-2xl shrink-0">
+                                <i id="verdictIcon" class="fa-solid fa-circle-check"></i>
+                            </div>
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <span id="verdictBadge" class="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-white/20">
+                                        VERDICT
+                                    </span>
+                                    <span id="confidenceScore" class="text-xs font-medium text-white/90">Confidence: --%</span>
+                                </div>
+                                <h2 id="verdictTitle" class="text-xl sm:text-2xl font-extrabold mt-1">Authentic Easypaisa Receipt</h2>
+                            </div>
+                        </div>
+                        <button onclick="copySummaryToClipboard()" class="bg-white/15 hover:bg-white/25 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl transition flex items-center gap-2 self-start sm:self-center">
+                            <i class="fa-regular fa-copy"></i> Result Copy Karein
+                        </button>
+                    </div>
+
+                    <!-- Screenshot se mili maloomat Grid -->
+                    <div class="p-5 sm:p-6">
+                        <div class="flex items-center justify-between mb-3">
+                            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">Screenshot se mili maloomat</h4>
+                            <span id="resBankBadge" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">Bank: --</span>
+                        </div>
+                        
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-6">
+                            <!-- Amount -->
+                            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                                <span class="text-[11px] font-semibold text-slate-400 uppercase">Amount</span>
+                                <p id="resAmount" class="text-lg font-extrabold text-slate-800 mt-0.5">Rs. --</p>
+                            </div>
+                            
+                            <!-- Transaction ID -->
+                            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                                <span class="text-[11px] font-semibold text-slate-400 uppercase">Transaction ID</span>
+                                <p id="resTid" class="text-base font-mono font-bold text-slate-800 mt-0.5 select-all">--</p>
+                            </div>
+
+                            <!-- Date & Time -->
+                            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                                <span class="text-[11px] font-semibold text-slate-400 uppercase">Date & Time</span>
+                                <p id="resDateTime" class="text-sm font-semibold text-slate-700 mt-0.5">--</p>
+                            </div>
+
+                            <!-- Payment Status -->
+                            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                                <span class="text-[11px] font-semibold text-slate-400 uppercase">Status</span>
+                                <p id="resStatus" class="text-sm font-semibold text-slate-700 mt-0.5">--</p>
+                            </div>
+
+                            <!-- Sender Details -->
+                            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                                <span class="text-[11px] font-semibold text-slate-400 uppercase">Bhejne wala</span>
+                                <p id="resSender" class="text-sm font-semibold text-slate-700 mt-0.5">--</p>
+                            </div>
+
+                            <!-- Receiver Details -->
+                            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+                                <span class="text-[11px] font-semibold text-slate-400 uppercase">Paise kis ko gaye</span>
+                                <p id="resReceiver" class="text-sm font-semibold text-slate-700 mt-0.5">--</p>
+                            </div>
+                        </div>
+
+                        <!-- Business Match Alert (If mismatch detected) -->
+                        <div id="businessMatchBox" class="hidden mb-5 p-4 rounded-xl border text-xs sm:text-sm flex items-start gap-3">
+                            <i id="businessMatchIcon" class="fa-solid fa-circle-info mt-0.5 text-base"></i>
+                            <div id="businessMatchText"></div>
+                        </div>
+
+                        <!-- Statement Database Match Card (100% Ledger Proof) -->
+                        <div id="statementMatchBox" class="hidden mb-5 p-4 rounded-xl border text-xs sm:text-sm flex items-start gap-3">
+                            <i id="statementMatchIcon" class="fa-solid fa-building-columns mt-0.5 text-base"></i>
+                            <div id="statementMatchText" class="w-full"></div>
+                        </div>
+
+                        <!-- Forensic Findings & Red Flags -->
+                        <div class="border-t border-slate-100 pt-5">
+                            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Statement se milaan ka result</h4>
+                            <p id="resSummary" class="text-sm text-slate-700 leading-relaxed mb-4 bg-slate-50 p-3.5 rounded-xl border border-slate-200/60"></p>
+                            
+                            <div id="redFlagsContainer" class="hidden">
+                                <h5 class="text-xs font-bold text-red-600 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                                    <i class="fa-solid fa-triangle-exclamation"></i> Khatray ki baatein
+                                </h5>
+                                <ul id="redFlagsList" class="space-y-1.5 text-xs sm:text-sm text-red-700 bg-red-50/80 border border-red-200 rounded-xl p-3.5"></ul>
+                            </div>
+                        </div>
+
+                        <!-- Save to ISP Ledger Button -->
+                        <div class="mt-6 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                            <div class="text-xs text-slate-400">
+                                <span id="lastTokenUsageText" class="block font-mono text-[11px] text-slate-500 mb-0.5"></span>
+                                <span>Package activate karne se pehle result ek nazar khud bhi dekh lein.</span>
+                            </div>
+                            <button onclick="saveToHistory()" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-xs transition flex items-center gap-2">
+                                <i class="fa-solid fa-bookmark text-emerald-400"></i> Log mein Save Karein
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recent Verifications History Log -->
+                <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200/80">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                            <i class="fa-solid fa-clock-rotate-left text-slate-400"></i>
+                            Recent NETCLOUD NURAR Verification Log
+                        </h3>
+                        <button onclick="clearHistory()" class="text-xs text-slate-400 hover:text-red-600 transition">Clear Log</button>
+                    </div>
+                    
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="border-b border-slate-200 text-[11px] font-bold uppercase text-slate-400">
+                                    <th class="py-2.5 px-2">Verdict</th>
+                                    <th class="py-2.5 px-2">TID</th>
+                                    <th class="py-2.5 px-2">Amount</th>
+                                    <th class="py-2.5 px-2">Customer / Sender</th>
+                                    <th class="py-2.5 px-2 text-right">Checked</th>
+                                </tr>
+                            </thead>
+                            <tbody id="historyTableBody" class="divide-y divide-slate-100 text-xs sm:text-sm">
+                                <tr>
+                                    <td colspan="5" class="py-6 text-center text-slate-400 text-xs">No saved verifications yet.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- Merchant Settings Modal -->
+    <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 animate-fade-in">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h3 class="font-bold text-slate-800 text-base flex items-center gap-2">
+                    <i class="fa-solid fa-store text-emerald-600"></i> NETCLOUD NURAR Account Settings
+                </h3>
+                <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-slate-600 p-1">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-500 mt-2 mb-4">
+                Configure your official Easypaisa receiver details used to cross-check payment screenshots against your loaded statement.
+            </p>
+            <div class="space-y-3.5">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Account Title / Business Name</label>
+                    <input type="text" id="settingName" value="Muhammad Tayyab Khan" class="w-full text-sm px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Easypaisa Number / IBAN Last Digits</label>
+                    <input type="text" id="settingNumber" placeholder="e.g. 03138504384" class="w-full text-sm px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-emerald-500">
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end gap-2">
+                <button onclick="closeSettingsModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition">Cancel</button>
+                <button onclick="saveSettings()" class="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition">Save Settings</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Toast Notification Box (Replaces alert) -->
+    <div id="toastBox" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border border-slate-700 flex items-center gap-3 text-xs sm:text-sm font-medium">
+            <i id="toastIcon" class="fa-solid fa-circle-info text-emerald-400"></i>
+            <span id="toastMessage">Notification</span>
+        </div>
+    </div>
+
+    <script>
+        // --- State Variables ---
+        let selectedImages = []; // Array of { base64, mimeType, name, dataUrl }
+        let activeImageIndex = 0;
+        let selectedImageBase64 = null;
+        let selectedImageMimeType = 'image/png';
+        let currentAnalysisResult = null;
+        let statementTransactions = []; // Parsed incoming transactions from Easypaisa PDF
+        let statementFileName = '';
+        let statementPeriod = { from:null, to:null, fromText:'', toText:'' };
+        let merchantSettings = {
+            name: 'Muhammad Tayyab Khan',
+            number: '03138504384'
+        };
+
+        // --- Initialization ---
+        window.onload = function() {
+            loadSettings();
+            updateEngineStatusBadge();
+            updateDailyCounterUI();
+            renderHistory();
+            setupDragAndDrop();
+            setupStatementPdfListener();
+        };
+
+        function setupStatementPdfListener() {
+            const pdfInput = document.getElementById('statementPdfInput');
+            if (!pdfInput) return;
+
+            const handlePdfSelection = async (e) => {
+                const file = e && e.target && e.target.files && e.target.files[0];
+                if (!file) return;
+
+                const isPdf = (file.type && file.type.toLowerCase().includes('pdf')) || /\.pdf$/i.test(file.name || '');
+                if (!isPdf) {
+                    showToast('Please select a valid PDF statement file (.pdf).', 'error');
+                    pdfInput.value = '';
+                    return;
+                }
+
+                if (!window.pdfjsLib) {
+                    showToast('PDF reader library failed to load. Check internet connection and refresh.', 'error');
+                    return;
+                }
+
+                const badge = document.getElementById('statementStatusBadge');
+                const subText = document.getElementById('statementSubText');
+                const uploadBtn = document.getElementById('uploadStatementBtn');
+                const btnText = document.getElementById('uploadStatementBtnText');
+
+                try {
+                    if (uploadBtn) {
+                        uploadBtn.classList.add('pointer-events-none', 'opacity-70');
+                    }
+                    if (btnText) btnText.textContent = 'Scanning PDF...';
+                    if (badge) {
+                        badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
+                        badge.textContent = 'Parsing...';
+                    }
+                    if (subText) subText.textContent = `Reading ${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} MB) locally in browser (0 API tokens)...`;
+
+                    const arrayBuffer = await file.arrayBuffer();
+                    const pdfPassword = (document.getElementById('pdfPasswordInput')?.value || '').trim();
+                    const docParams = pdfPassword ? { data: arrayBuffer, password: pdfPassword } : { data: arrayBuffer };
+                    const pdfDoc = await pdfjsLib.getDocument(docParams).promise;
+                    const totalPages = pdfDoc.numPages;
+                    const limitVal = document.getElementById('pdfPageLimitSelect')?.value || 'ALL';
+                    const pagesToScan = limitVal === 'ALL' ? totalPages : Math.min(totalPages, parseInt(limitVal, 10) || totalPages);
+                    const parsedTxns = [];
+                    let ocrWorker = null;
+
+                    const extractTransactionsFromPageText = (pageText, pageNum) => {
+                        // Statement ka period pehle page se (purani statement ki warning ke liye)
+                        if (pageNum === 1) {
+                            const per = pageText.match(/From:\s*([A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})\s+To:\s*([A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})/i);
+                            if (per) {
+                                const f = parseAnyDateTime(per[1]), t = parseAnyDateTime(per[2]);
+                                statementPeriod = {
+                                    from: f ? f.date.getTime() : null,
+                                    to: t ? new Date(t.date.getFullYear(), t.date.getMonth(), t.date.getDate(), 23, 59).getTime() : null,
+                                    fromText: per[1], toText: per[2]
+                                };
+                            }
+                        }
+                        const tidRegex = /\b(\d{10,12})\b/g;
+                        let match;
+                        while ((match = tidRegex.exec(pageText)) !== null) {
+                            const tid = match[1];
+                            if (tid.startsWith('03')) continue; // phone number hai, TID nahi
+                            const startIdx = Math.max(0, match.index - 260);
+                            const endIdx = Math.min(pageText.length, match.index + 320);
+                            const snippet = pageText.slice(startIdx, endIdx).replace(/\s+/g, ' ');
+
+                            const moneyMatches = [...snippet.matchAll(/\(?([0-9]{1,3}(?:,[0-9]{3})*\.[0-9]{2}|[0-9]+\.[0-9]{2})\)?/g)]
+                                .map(m => ({ raw:m[0], val:parseFloat(m[1].replace(/,/g,'')), inParens:m[0].startsWith('('), idx:m.index }))
+                                .filter(m => m.val >= 1 && m.val <= 5000000);
+                            if (moneyMatches.length === 0) continue;
+
+                            // Detail box wala amount (TID ke baad pehli raqam) se sahi entry chunein
+                            const tidPos = snippet.indexOf(tid);
+                            const afterTidMoney = moneyMatches.filter(m => m.idx > tidPos);
+                            const detailAmt = afterTidMoney.length ? afterTidMoney[0].val : null;
+                            const parenCandidates = moneyMatches.filter(m => m.inParens && m.idx < tidPos && (detailAmt === null || Math.abs(m.val - detailAmt) < 0.01));
+                            const parenAmt = parenCandidates.length ? parenCandidates[parenCandidates.length-1] : moneyMatches.find(m => m.inParens);
+                            if (!parenAmt) continue;
+                            // Aane/jaane wali pehchan balance ke hisaab se:
+                            // closing = opening + amount -> aane wali
+                            // closing = opening - amount -> jaane wali
+                            let isOutgoing = false;
+                            const dateMatchesAll = [...snippet.matchAll(/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[\s,-]+\d{1,2}[\s,-]+\d{4}\b/gi)]
+                                .filter(dm => dm.index < tidPos);
+                            if (dateMatchesAll.length) {
+                                const segStart = dateMatchesAll[dateMatchesAll.length-1].index;
+                                const segMoney = moneyMatches.filter(m => m.idx >= segStart && m.idx < tidPos && !m.inParens);
+                                if (segMoney.length >= 2) {
+                                    const opening = segMoney[0].val;
+                                    const closing = segMoney[segMoney.length-1].val;
+                                    if (Math.abs((opening - parenAmt.val) - closing) < 0.01) isOutgoing = true;
+                                    else if (Math.abs((opening + parenAmt.val) - closing) < 0.01) isOutgoing = false;
+                                    else {
+                                        const beforeParen = snippet.slice(Math.max(0, parenAmt.idx - 16), parenAmt.idx);
+                                        isOutgoing = /\d\.\d{2}\s+-\s*$/.test(beforeParen);
+                                    }
+                                }
+                            }
+                            if (isOutgoing) continue; // sirf AANE wali payments index hongi
+                            const chosenAmt = parenAmt.val;
+
+                            const dateMatch = snippet.match(/\b((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[\s,-]+\d{1,2}[\s,-]+\d{4})\b/i);
+                            let dateTimeFull = dateMatch ? dateMatch[1] : `Page ${pageNum}`;
+                            if (dateMatch) {
+                                const afterDate = snippet.slice(dateMatch.index + dateMatch[0].length);
+                                const timeMatch = afterDate.match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM))\b/i);
+                                if (timeMatch) dateTimeFull += ' ' + timeMatch[1].toUpperCase();
+                            }
+                            const parsed = parseAnyDateTime(dateTimeFull);
+
+                            const last4Match = snippet.match(/(?:\*+|PK\d{2}[A-Z]{4}\*+)(\d{4})\b/i);
+                            const ibanCode = snippet.match(/PK\d{2}([A-Z]{4})/);
+                            const senderBank = ibanCode && BANK_CODES[ibanCode[1]] ? BANK_CODES[ibanCode[1]] : '';
+
+                            let senderName = 'Easypaisa / Bank Entry';
+                            const nameMatches = [...snippet.matchAll(/(?:Money Transfer|Raast Payment|Bank Transfer|IBFT|Received from|Transfer from|Payment from)\s*[-–:]\s*([A-Za-z0-9 ._-]{2,45}?)(?=\s*[-–*]|\s*\(|\s+\d{1,3}(?:,\d{3})*\.\d{2})/gi)];
+                            if (nameMatches.length) {
+                                // TID se pehle wali aakhri entry hi is transaction ki hai
+                                const tidPosInSnippet = match.index - startIdx;
+                                const before = nameMatches.filter(nm => nm.index < tidPosInSnippet);
+                                const chosen = before.length ? before[before.length-1] : nameMatches[0];
+                                if (chosen && chosen[1]) senderName = chosen[1].trim();
+                            }
+
+                            const alreadyAdded = parsedTxns.some(t => t.tid === tid);
+                            if (!alreadyAdded) {
+                                parsedTxns.push({
+                                    tid, amount: chosenAmt, dateTime: dateTimeFull,
+                                    dateObj: parsed ? parsed.date.getTime() : null,
+                                    senderName, senderBank,
+                                    last4Digits: last4Match ? last4Match[1] : '',
+                                    page: pageNum, rawSnippet: snippet.trim()
+                                });
+                            }
+                        }
+                    };
+
+                    for (let pageNum = 1; pageNum <= pagesToScan; pageNum++) {
+                        const page = await pdfDoc.getPage(pageNum);
+                        const textContent = await page.getTextContent();
+
+                        const rowMap = new Map();
+                        for (const item of textContent.items) {
+                            if (!item || typeof item.str !== 'string' || !item.str.trim()) continue;
+                            const y = item.transform ? Math.round(item.transform[5] / 4) * 4 : 0;
+                            const x = item.transform ? item.transform[4] : 0;
+                            if (!rowMap.has(y)) rowMap.set(y, []);
+                            rowMap.get(y).push({ x, str: item.str.trim() });
+                        }
+
+                        const sortedRows = Array.from(rowMap.entries())
+                            .sort((a, b) => b[0] - a[0])
+                            .map(([, items]) => items.sort((a, b) => a.x - b.x).map(i => i.str).join(' '));
+
+                        let pageText = sortedRows.join(' \n ');
+
+                        // Fallback for Scanned / Image-only PDFs using local Tesseract OCR (0 API tokens)
+                        if (pageText.trim().length < 25) {
+                            if (!window.Tesseract) {
+                                throw new Error('Scanned PDF detected, but OCR engine failed to load.');
+                            }
+                            if (!ocrWorker) {
+                                if (subText) subText.textContent = `Scanned image PDF detected! Starting local OCR engine (0 API tokens)...`;
+                                ocrWorker = await Tesseract.createWorker('eng');
+                            }
+                            if (subText) {
+                                subText.textContent = `OCR reading scanned page ${pageNum} of ${pagesToScan} (${parsedTxns.length} found so far)...`;
+                            }
+                            const viewport = page.getViewport({ scale: 1.8 });
+                            const canvas = document.createElement('canvas');
+                            canvas.width = viewport.width;
+                            canvas.height = viewport.height;
+                            const ctx = canvas.getContext('2d');
+                            await page.render({ canvasContext: ctx, viewport }).promise;
+                            const { data: { text } } = await ocrWorker.recognize(canvas);
+                            pageText = text || '';
+                        } else if (pageNum % 10 === 0 || pageNum === pagesToScan) {
+                            if (subText) {
+                                subText.textContent = `Scanning page ${pageNum} of ${pagesToScan} in ${file.name} (0 API tokens)...`;
+                            }
+                            await new Promise(r => setTimeout(r, 0));
+                        }
+
+                        if (pageText.trim()) {
+                            extractTransactionsFromPageText(pageText, pageNum);
+                        }
+                    }
+
+                    if (ocrWorker) {
+                        await ocrWorker.terminate();
+                    }
+
+                    statementTransactions = parsedTxns;
+                    statementFileName = file.name;
+
+                    if (badge) {
+                        badge.className = statementTransactions.length > 0
+                            ? 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700'
+                            : 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
+                        badge.textContent = `${statementTransactions.length} Credits Indexed`;
+                    }
+                    if (subText) {
+                        subText.textContent = `${file.name} (Scanned ${pagesToScan}/${totalPages} pages) • ${statementTransactions.length} incoming payments indexed locally.`;
+                    }
+                    document.getElementById('clearStatementBtn')?.classList.remove('hidden');
+                    document.getElementById('statementQuickSearchBar')?.classList.remove('hidden');
+
+                    showToast(`Statement loaded! ${statementTransactions.length} incoming transactions indexed from ${pagesToScan} pages.`, 'success');
+                } catch (err) {
+                    console.error('PDF Statement Parse Error:', err);
+                    const isPasswordErr = err && (err.name === 'PasswordException' || /password/i.test(err.message || ''));
+                    if (badge) {
+                        badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700';
+                        badge.textContent = isPasswordErr ? 'Password Required' : 'Load Failed';
+                    }
+                    if (subText) {
+                        subText.textContent = isPasswordErr
+                            ? 'This PDF is password-protected. Enter your 4-digit password in the box and select the PDF again.'
+                            : `Could not read PDF statement (${err && err.message ? err.message : 'check file format'}).`;
+                    }
+                    if (isPasswordErr) {
+                        document.getElementById('pdfPasswordInput')?.focus();
+                        showToast('Enter your 4-digit PDF password first, then select the PDF!', 'error');
+                    } else {
+                        showToast('Failed to read PDF statement file.', 'error');
+                    }
+                } finally {
+                    if (uploadBtn) {
+                        uploadBtn.classList.remove('pointer-events-none', 'opacity-70');
+                    }
+                    if (btnText) btnText.textContent = 'Load Statement PDF';
+                    pdfInput.value = '';
+                }
+            };
+
+            pdfInput.addEventListener('change', handlePdfSelection);
+        }
+
+        function clearLoadedStatement() {
+            statementTransactions = [];
+            statementFileName = '';
+            document.getElementById('statementPdfInput').value = '';
+            document.getElementById('clearStatementBtn')?.classList.add('hidden');
+            document.getElementById('statementQuickSearchBar')?.classList.add('hidden');
+            const resultsBox = document.getElementById('statementSearchResults');
+            if (resultsBox) {
+                resultsBox.classList.add('hidden');
+                resultsBox.innerHTML = '';
+            }
+            const searchInput = document.getElementById('statementSearchInput');
+            if (searchInput) searchInput.value = '';
+
+            const badge = document.getElementById('statementStatusBadge');
+            const subText = document.getElementById('statementSubText');
+            if (badge) {
+                badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600';
+                badge.textContent = 'No PDF Loaded';
+            }
+            if (subText) {
+                subText.textContent = 'Upload your Easypaisa PDF statement to verify receipts 100% locally (0 API tokens used).';
+            }
+            showToast('Loaded PDF statement cleared.', 'info');
+        }
+
+        function searchLoadedStatement() {
+            const input = document.getElementById('statementSearchInput');
+            const resultsBox = document.getElementById('statementSearchResults');
+            if (!input || !resultsBox) return;
+
+            const q = input.value.trim().toLowerCase();
+            if (!q || statementTransactions.length === 0) {
+                resultsBox.classList.add('hidden');
+                resultsBox.innerHTML = '';
+                return;
+            }
+
+            const numericQuery = parseFloat(q.replace(/,/g, ''));
+            const matches = statementTransactions.filter(t => {
+                const tidMatch = t.tid.toLowerCase().includes(q);
+                const nameMatch = t.senderName.toLowerCase().includes(q);
+                const last4Match = t.last4Digits && t.last4Digits.includes(q);
+                const dateMatch = t.dateTime.toLowerCase().includes(q);
+                const amtMatch = !isNaN(numericQuery) && numericQuery > 0 && Math.abs(t.amount - numericQuery) < 0.01;
+                return tidMatch || nameMatch || last4Match || dateMatch || amtMatch;
+            }).slice(0, 25);
+
+            resultsBox.classList.remove('hidden');
+            if (matches.length === 0) {
+                resultsBox.innerHTML = `<div class="p-3 text-slate-500 text-center">No incoming credit found matching "<strong>${escapeHtml(input.value)}</strong>" in ${statementTransactions.length} indexed records.</div>`;
+                return;
+            }
+
+            resultsBox.innerHTML = matches.map(m => `
+                <div class="p-2.5 hover:bg-emerald-50/70 transition flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                    <div>
+                        <span class="font-bold text-emerald-700">Rs. ${m.amount.toLocaleString()}</span>
+                        <span class="mx-1.5 text-slate-300">|</span>
+                        <span class="font-mono font-bold text-slate-800">TID: ${m.tid}</span>
+                        <span class="ml-1.5 text-[11px] bg-slate-200/80 text-slate-700 px-1.5 py-0.5 rounded">Page ${m.page}</span>
+                        <p class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(m.senderName)} ${m.last4Digits ? `(****${m.last4Digits})` : ''} • ${escapeHtml(m.dateTime)}</p>
+                    </div>
+                    <button onclick="copyQuickTxn('${m.tid}', '${m.amount}', '${escapeHtml(m.senderName)}', '${escapeHtml(m.dateTime)}')" class="self-start sm:self-center text-[11px] font-semibold bg-white border border-slate-200 hover:border-emerald-400 text-slate-700 px-2.5 py-1 rounded-lg transition shrink-0">
+                        <i class="fa-regular fa-copy text-emerald-600 mr-1"></i>Copy
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function clearStatementSearch() {
+            const input = document.getElementById('statementSearchInput');
+            const resultsBox = document.getElementById('statementSearchResults');
+            if (input) input.value = '';
+            if (resultsBox) {
+                resultsBox.classList.add('hidden');
+                resultsBox.innerHTML = '';
+            }
+        }
+
+        function copyQuickTxn(tid, amount, sender, dateTime) {
+            const text = `NETCLOUD NURAR Statement Confirmed | TID: ${tid} | Amount: Rs. ${amount} | Sender: ${sender} | Date: ${dateTime}`;
+            navigator.clipboard.writeText(text).then(() => showToast('Statement record copied!', 'success'));
+        }
+
+        function escapeHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, s => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[s]));
+        }
+
+        function loadSettings() {
+            try {
+                const saved = localStorage.getItem('netcloud_nurar_settings');
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    merchantSettings = { ...merchantSettings, ...parsed };
+                }
+            } catch (e) {}
+            const nameEl = document.getElementById('settingName');
+            const numEl = document.getElementById('settingNumber');
+            if (nameEl) nameEl.value = merchantSettings.name || 'Muhammad Tayyab Khan';
+            if (numEl) numEl.value = merchantSettings.number || '03138504384';
+
+            const bannerName = document.getElementById('bannerReceiverName');
+            const bannerAcc = document.getElementById('bannerReceiverAccount');
+            if (bannerName) bannerName.textContent = `${merchantSettings.name} / NETCLOUD NURAR`;
+            if (bannerAcc) bannerAcc.textContent = merchantSettings.number || '03138504384';
+        }
+
+        function updateEngineStatusBadge() {
+            const dot = document.getElementById('engineStatusDot');
+            const text = document.getElementById('engineStatusText');
+            if (!dot || !text) return;
+            dot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+            text.textContent = statementTransactions.length > 0
+                ? `Statement Active (${statementTransactions.length} credits)`
+                : 'Local Statement Mode (Load PDF Above)';
+        }
+
+        function saveSettings() {
+            const nameVal = document.getElementById('settingName').value.trim() || 'Muhammad Tayyab Khan';
+            const numVal = document.getElementById('settingNumber').value.trim() || '03138504384';
+            merchantSettings = { name: nameVal, number: numVal };
+            localStorage.setItem('netcloud_nurar_settings', JSON.stringify(merchantSettings));
+            loadSettings();
+            updateEngineStatusBadge();
+            closeSettingsModal();
+            showToast('Merchant settings saved successfully!', 'success');
+        }
+
+        function openSettingsModal() {
+            document.getElementById('settingsModal')?.classList.remove('hidden');
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settingsModal')?.classList.add('hidden');
+        }
+
+        // --- Drag & Drop / Multiple File Upload Handling ---
+        function setupDragAndDrop() {
+            const dropZone = document.getElementById('dropZone');
+            const fileInput = document.getElementById('fileInput');
+            if (!dropZone || !fileInput) return;
+
+            dropZone.addEventListener('click', (e) => {
+                if (e.target.closest('button[data-thumb-idx]')) return;
+                fileInput.click();
+            });
+
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files && e.target.files.length > 0) {
+                    handleFilesSelection(Array.from(e.target.files));
+                }
+            });
+
+            ['dragenter', 'dragover'].forEach(evt => {
+                dropZone.addEventListener(evt, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropZone.classList.add('border-emerald-500', 'bg-emerald-50/40');
+                });
+            });
+
+            ['dragleave', 'drop'].forEach(evt => {
+                dropZone.addEventListener(evt, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropZone.classList.remove('border-emerald-500', 'bg-emerald-50/40');
+                });
+            });
+
+            dropZone.addEventListener('drop', (e) => {
+                if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                    handleFilesSelection(Array.from(e.dataTransfer.files));
+                }
+            });
+        }
+
+        function readFileAsDataURL(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function handleFilesSelection(files) {
+            const imageFiles = files.filter(f => f.type && f.type.startsWith('image/'));
+            if (imageFiles.length === 0) {
+                showToast('Please select valid image screenshot files.', 'error');
+                return;
+            }
+
+            const loaded = [];
+            for (const file of imageFiles) {
+                try {
+                    const dataUrl = await readFileAsDataURL(file);
+                    const base64 = dataUrl.split(',')[1];
+                    loaded.push({
+                        base64,
+                        mimeType: file.type || 'image/jpeg',
+                        name: file.name,
+                        dataUrl
+                    });
+                } catch (err) {
+                    console.error('Image read error:', err);
+                }
+            }
+
+            if (loaded.length === 0) return;
+
+            selectedImages = loaded;
+            activeImageIndex = 0;
+            selectActiveImage(0);
+
+            document.getElementById('uploadPlaceholder')?.classList.add('hidden');
+            document.getElementById('previewContainer')?.classList.remove('hidden');
+            document.getElementById('resetBtn')?.classList.remove('hidden');
+
+            const verifyBtn = document.getElementById('verifyBtn');
+            if (verifyBtn) {
+                verifyBtn.disabled = false;
+                verifyBtn.querySelector('span').textContent = selectedImages.length > 1
+                    ? `Verify All ${selectedImages.length} Screenshots in Statement`
+                    : 'Verify Against PDF Statement';
+            }
+
+            renderMultiQueueStrip();
+            if (selectedImages.length > 1) {
+                showToast(`${selectedImages.length} screenshots selected! Ready to verify.`, 'success');
+            }
+        }
+
+        function selectActiveImage(idx) {
+            if (!selectedImages[idx]) return;
+            activeImageIndex = idx;
+            const item = selectedImages[idx];
+            selectedImageBase64 = item.base64;
+            selectedImageMimeType = item.mimeType;
+
+            const previewEl = document.getElementById('imagePreview');
+            const nameEl = document.getElementById('fileNameDisplay');
+            if (previewEl) previewEl.src = item.dataUrl;
+            if (nameEl) {
+                nameEl.textContent = selectedImages.length > 1
+                    ? `(${idx + 1}/${selectedImages.length}) ${item.name}`
+                    : item.name;
+            }
+            renderMultiQueueStrip();
+        }
+
+        function renderMultiQueueStrip() {
+            const strip = document.getElementById('multiQueueStrip');
+            if (!strip) return;
+            if (selectedImages.length <= 1) {
+                strip.classList.add('hidden');
+                strip.innerHTML = '';
+                return;
+            }
+            strip.classList.remove('hidden');
+            strip.innerHTML = selectedImages.map((img, i) => `
+                <button type="button" data-thumb-idx="${i}" onclick="selectActiveImage(${i})" class="relative w-12 h-12 rounded-lg overflow-hidden border-2 transition ${i === activeImageIndex ? 'border-emerald-600 ring-2 ring-emerald-500/30 scale-105' : 'border-slate-200 opacity-75 hover:opacity-100'}">
+                    <img src="${img.dataUrl}" class="w-full h-full object-cover" alt="Thumb ${i + 1}">
+                    <span class="absolute bottom-0 right-0 bg-slate-900/80 text-white text-[9px] font-bold px-1">${i + 1}</span>
+                </button>
+            `).join('');
+        }
+
+        function resetApp() {
+            selectedImages = [];
+            activeImageIndex = 0;
+            selectedImageBase64 = null;
+            currentAnalysisResult = null;
+            document.getElementById('fileInput').value = '';
+            document.getElementById('uploadPlaceholder')?.classList.remove('hidden');
+            document.getElementById('previewContainer')?.classList.add('hidden');
+            document.getElementById('multiQueueStrip')?.classList.add('hidden');
+            document.getElementById('resetBtn')?.classList.add('hidden');
+            document.getElementById('resultCard')?.classList.add('hidden');
+            document.getElementById('loadingState')?.classList.add('hidden');
+            document.getElementById('emptyResultState')?.classList.remove('hidden');
+
+            const verifyBtn = document.getElementById('verifyBtn');
+            if (verifyBtn) {
+                verifyBtn.disabled = true;
+                verifyBtn.querySelector('span').textContent = 'Verify Against PDF Statement';
+            }
+        }
+
+        function updateDailyCounterUI() {
+            const todayKey = new Date().toISOString().slice(0, 10);
+            const data = JSON.parse(localStorage.getItem('netcloud_daily_counter') || '{}');
+            const count = data.date === todayKey ? (data.count || 0) : 0;
+            const el = document.getElementById('dailyChecksCount');
+            if (el) el.textContent = count;
+        }
+
+        function incrementDailyChecks() {
+            const todayKey = new Date().toISOString().slice(0, 10);
+            const data = JSON.parse(localStorage.getItem('netcloud_daily_counter') || '{}');
+            const count = (data.date === todayKey ? (data.count || 0) : 0) + 1;
+            localStorage.setItem('netcloud_daily_counter', JSON.stringify({ date: todayKey, count }));
+            updateDailyCounterUI();
+        }
+
+        function showToast(msg, type = 'info') {
+            const box = document.getElementById('toastBox');
+            const icon = document.getElementById('toastIcon');
+            const text = document.getElementById('toastMessage');
+            if (!box || !text) return;
+
+            text.textContent = msg;
+            if (icon) {
+                icon.className = type === 'error'
+                    ? 'fa-solid fa-circle-exclamation text-red-400'
+                    : type === 'success'
+                        ? 'fa-solid fa-circle-check text-emerald-400'
+                        : 'fa-solid fa-circle-info text-sky-400';
+            }
+
+            box.classList.remove('translate-y-20', 'opacity-0');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                box.classList.add('translate-y-20', 'opacity-0');
+            }, 3500);
+        }
+
+        // --- Core 100% Local Statement Verification (Zero AI / Zero API Keys) ---
+        async function analyzeReceipt() {
+            if (selectedImages.length === 0) return;
+
+            if (!statementTransactions || statementTransactions.length === 0) {
+                showToast('Pehle apni Easypaisa PDF Statement load karein (upar Load Statement PDF dabayein)!', 'error');
+                document.getElementById('pdfPasswordInput')?.focus();
+                return;
+            }
+
+            const verifyBtn = document.getElementById('verifyBtn');
+            const emptyState = document.getElementById('emptyResultState');
+            const loadingState = document.getElementById('loadingState');
+            const resultCard = document.getElementById('resultCard');
+            const loadingStepText = document.getElementById('loadingStepText');
+
+            verifyBtn.disabled = true;
+            emptyState.classList.add('hidden');
+            resultCard.classList.add('hidden');
+            loadingState.classList.remove('hidden');
+
+            const customerRef = document.getElementById('customerRefInput').value.trim();
+            const expectedAmount = document.getElementById('expectedAmountInput').value.trim();
+            const totalCount = selectedImages.length;
+
+            let ocrWorker = null;
+
+            try {
+                if (!window.Tesseract) {
+                    throw new Error('Local OCR engine failed to load. Refresh page and try again.');
+                }
+
+                if (loadingStepText) {
+                    loadingStepText.textContent = 'Starting local screenshot reader (0 API keys used)...';
+                }
+                ocrWorker = await Tesseract.createWorker('eng');
+
+                let lastResult = null;
+
+                for (let idx = 0; idx < totalCount; idx++) {
+                    const imgObj = selectedImages[idx];
+                    selectActiveImage(idx);
+
+                    if (loadingStepText) {
+                        loadingStepText.textContent = totalCount > 1
+                            ? `Reading screenshot ${idx + 1} of ${totalCount} (${imgObj.name}) & matching with PDF statement...`
+                            : 'Extracting TID, Amount & Sender from screenshot and matching with PDF statement...';
+                    }
+
+                    const { data: { text } } = await ocrWorker.recognize(imgObj.dataUrl);
+                    const extracted = parseScreenshotOcrText(text || '', expectedAmount);
+                    const stmtMatch = matchAgainstLoadedStatement(extracted);
+                    const finalized = buildStatementOnlyVerdict(extracted, stmtMatch, expectedAmount);
+
+                    lastResult = finalized;
+                    incrementDailyChecks();
+
+                    if (totalCount > 1) {
+                        currentAnalysisResult = {
+                            ...lastResult,
+                            customerRef: customerRef || 'Batch Walk-in',
+                            checkedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                        };
+                        saveToHistory(true);
+                    }
+                }
+
+                if (lastResult) {
+                    const tokenEl = document.getElementById('lastTokenUsageText');
+                    if (tokenEl) tokenEl.textContent = `100% Local Statement Match (${statementFileName}) • 0 API Keys / 0 Tokens Used`;
+                    displayResults(lastResult, customerRef, expectedAmount);
+                    if (totalCount > 1) {
+                        showToast(`All ${totalCount} screenshots checked against statement!`, 'success');
+                    }
+                }
+            } catch (error) {
+                console.error('Local Statement Verification Error:', error);
+                loadingState.classList.add('hidden');
+                emptyState.classList.remove('hidden');
+                showToast(`Check failed: ${error && error.message ? error.message : 'Could not read screenshot'}`, 'error');
+            } finally {
+                if (ocrWorker) {
+                    await ocrWorker.terminate();
+                }
+                verifyBtn.disabled = false;
+            }
+        }
+
+        // ===== V2 Helpers: date, name matching, bank codes =====
+        const MONTH_MAP = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+        const BANK_CODES = {MEZN:'Meezan Bank',UNIL:'UBL',BAHL:'Bank Al Habib',JCMA:'JazzCash',TMFB:'Easypaisa',HABB:'HBL',ALFH:'Bank Alfalah',MCBA:'MCB',ABPA:'Allied Bank',SADA:'SadaPay',NAYA:'NayaPay'};
+
+        function parseAnyDateTime(text) {
+            if (!text) return null;
+            const s = String(text);
+            let day, month, year, m;
+            if ((m = s.match(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{1,2}),?\s*(\d{4})\b/i))) {
+                month = MONTH_MAP[m[1].slice(0,3).toLowerCase()]; day = +m[2]; year = +m[3];
+            } else if ((m = s.match(/\b(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*,?\s*(\d{4})\b/i))) {
+                day = +m[1]; month = MONTH_MAP[m[2].slice(0,3).toLowerCase()]; year = +m[3];
+            } else if ((m = s.match(/\b(\d{1,2})[-/](\d{1,2})[-/](\d{4})\b/))) {
+                day = +m[1]; month = +m[2] - 1; year = +m[3];
+            } else return null;
+            let hour = 12, minute = 0, hasTime = false;
+            const tm = s.match(/\b(\d{1,2})[:.](\d{2})\s*(AM|PM)\b/i);
+            if (tm) {
+                hasTime = true;
+                hour = +tm[1] % 12; minute = +tm[2];
+                if (/pm/i.test(tm[3])) hour += 12;
+            }
+            const d = new Date(year, month, day, hour, minute);
+            return isNaN(d) ? null : { date: d, hasTime, text: d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}) + (hasTime ? ', ' + d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}) : '') };
+        }
+
+        function sameDay(a, b) {
+            return a && b && a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
+        }
+
+        function normalizeName(s) {
+            return String(s||'').toLowerCase().replace(/q/g,'g').replace(/[^a-z ]/g,' ')
+                .split(/\s+/).filter(w => w.length>2 && !['name','account','number','from','sent','bank'].includes(w));
+        }
+
+        function levenshtein(a,b){
+            const dp = Array.from({length:a.length+1},(_,i)=>[i,...Array(b.length).fill(0)]);
+            for(let j=0;j<=b.length;j++) dp[0][j]=j;
+            for(let i=1;i<=a.length;i++) for(let j=1;j<=b.length;j++)
+                dp[i][j]=Math.min(dp[i-1][j]+1,dp[i][j-1]+1,dp[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+            return dp[a.length][b.length];
+        }
+
+        // 0..1 : kitna naam milta hai (OCR ki choti ghalti maaf)
+        function nameScore(a, b) {
+            const ta = normalizeName(a), tb = normalizeName(b);
+            if (!ta.length || !tb.length) return 0;
+            let hits = 0;
+            for (const w of tb) {
+                if (ta.some(x => x===w || (w.length>3 && levenshtein(x,w)<=1))) hits++;
+            }
+            return hits / tb.length;
+        }
+
+        function last4FromText(s) {
+            const t = String(s||'');
+            const masked = t.match(/[xX*]{2,}\s*(\d{4})\b/);
+            if (masked) return masked[1];
+            const runs = t.match(/\d{9,}/g);
+            if (runs && runs.length) return runs[runs.length-1].slice(-4);
+            const any = t.match(/(\d{4})\s*$/);
+            return any ? any[1] : '';
+        }
+
+        function parseScreenshotOcrText(rawText, expectedAmount) {
+            const cleanText = rawText.replace(/\r/g, '\n');
+            const singleLine = cleanText.replace(/\s+/g, ' ').trim();
+            const lines = cleanText.split('\n').map(l => l.trim()).filter(Boolean);
+
+            // 1. Bank pehchan — bhejne walay ka bank pehle
+            // (UBL parchi par "Bank: Easypaisa" receiver ka hota hai, sender UBL hai)
+            let bankOrWalletName = 'Bank / Mobile Wallet';
+            if (/meezan/i.test(singleLine)) bankOrWalletName = 'Meezan Bank';
+            else if (/jazzcash/i.test(singleLine)) bankOrWalletName = 'JazzCash';
+            else if (/ubl|ubldigital/i.test(singleLine)) bankOrWalletName = 'UBL Digital';
+            else if (/sadapay/i.test(singleLine)) bankOrWalletName = 'SadaPay';
+            else if (/nayapay/i.test(singleLine)) bankOrWalletName = 'NayaPay';
+            else if (/hbl/i.test(singleLine)) bankOrWalletName = 'HBL';
+            else if (/alfalah/i.test(singleLine)) bankOrWalletName = 'Bank Alfalah';
+            else if (/mcb/i.test(singleLine)) bankOrWalletName = 'MCB';
+            else if (/allied/i.test(singleLine)) bankOrWalletName = 'Allied Bank';
+            else if (/easypaisa|easupaisa/i.test(singleLine)) bankOrWalletName = 'Easypaisa';
+            else if (/raast/i.test(singleLine)) bankOrWalletName = 'Raast';
+
+            // 2. TID (Easypaisa 11 digit) aur STAN/Reference alag alag
+            let transactionId = 'Not Visible';
+            const labeledTid = singleLine.match(/(?:TID|Transaction\s*ID)[:\s#-]*([0-9]{10,14})/i);
+            if (labeledTid) transactionId = labeledTid[1];
+            else {
+                const longDigits = [...singleLine.matchAll(/\b(\d{10,14})\b/g)]
+                    .map(x => x[1]).filter(n => !n.startsWith('03') && !n.startsWith('923'));
+                if (longDigits.length) transactionId = longDigits[0];
+            }
+            const stanMatch = singleLine.match(/(?:STAN|Reference\s*(?:Number|No)?)[:\s()#-]*([0-9]{5,8})\b/i);
+            const stanRef = stanMatch ? stanMatch[1] : '';
+
+            // 3. Amount — Total / Debited / PKR pehle, fee wala 0 nahi
+            let amountNumeric = 0;
+            const amtPatterns = [
+                /Total\s*Amount[^0-9]*(?:Rs\.?|PKR)?\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)/i,
+                /(?:Amount\s*)?Debited[^0-9]*(?:Rs\.?|PKR)?\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)/i,
+                /PKR\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)/i,
+                /(?:Rs\.?)\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)/i
+            ];
+            for (const p of amtPatterns) {
+                const mm = singleLine.match(p);
+                if (mm) { const v = parseFloat(mm[1].replace(/,/g,'')); if (v>=10 && v<=5000000) { amountNumeric=v; break; } }
+            }
+            if (!amountNumeric && expectedAmount && parseFloat(expectedAmount)>0 && singleLine.includes(String(Math.round(parseFloat(expectedAmount))))) {
+                amountNumeric = parseFloat(expectedAmount);
+            }
+            const amountFormatted = amountNumeric > 0 ? `Rs. ${amountNumeric.toLocaleString()}` : 'Amount Not Detected';
+
+            // 4. Date aur time — har format
+            const parsedDate = parseAnyDateTime(singleLine);
+            const dateTime = parsedDate ? parsedDate.text : 'Date nahi mili';
+
+            // 5. Sender / Receiver — "From", "From Account", "Sent by" sab style
+            const stopRe = /^(charges|amount|fee|total|bank|status|transaction|reference|paid via|back to|funding|date)/i;
+            function collectParty(labelRe, isReceiver) {
+                for (let i=0;i<lines.length;i++) {
+                    if (!labelRe.test(lines[i])) continue;
+                    const parts = [];
+                    const rest = lines[i].replace(labelRe,'').replace(/^[:\-]\s*/,'').trim();
+                    if (rest && /[A-Za-z0-9]/.test(rest) && !/^account:?$/i.test(rest)) parts.push(rest);
+                    for (let j=i+1;j<Math.min(lines.length,i+4);j++) {
+                        if (stopRe.test(lines[j]) || /^[^A-Za-z]*(from|to|sent by|sent to)\b/i.test(lines[j]) || (!isReceiver && /muhammad tayyab/i.test(lines[j]))) break;
+                        parts.push(lines[j]);
+                        if (parts.length>=3) break;
+                    }
+                    // UBL style: naam label se PEHLE wali line par hota hai
+                    const joined = parts.join(' ');
+                    if (!/[A-Za-z]{3,}/.test(joined.replace(/account|number|name/gi,'')) && i>0) {
+                        const prev = lines[i-1];
+                        if (/[A-Za-z]{3,}/.test(prev) && !stopRe.test(prev) && !parseAnyDateTime(prev)) parts.unshift(prev);
+                    }
+                    if (parts.length) return parts.join(' • ');
+                }
+                return '';
+            }
+            let senderInfo = collectParty(/^[^A-Za-z]*(from(\s+account)?|sent\s+by|sender)\b[:\s]*/i) || 'Naam nahi mila';
+            let receiverInfo = collectParty(/^[^A-Za-z]*(to(\s+account)?|sent\s+to|receiver|beneficiary)\b[:\s]*/i, true) || '';
+            if (!receiverInfo && /muhammad tayyab/i.test(singleLine)) {
+                receiverInfo = 'Muhammad Tayyab Khan' + (singleLine.includes('03138504384') ? ' • 03138504384' : singleLine.includes('6007') ? ' • IBAN ****6007' : '');
+            }
+            if (!receiverInfo) receiverInfo = 'Naam nahi mila';
+
+            const senderLast4 = last4FromText(senderInfo);
+            const receiverLast4 = last4FromText(receiverInfo);
+            const merchantLast4 = (merchantSettings.number||'').replace(/\D/g,'').slice(-4);
+            const receiverMatchesMerchant =
+                (merchantLast4 && receiverLast4===merchantLast4) ||
+                receiverLast4==='6007' ||
+                (nameScore(receiverInfo,'Muhammad Tayyab Khan')>=0.66 && /tayyab/i.test(receiverInfo));
+
+            const failed = /failed|pending|declined|unsuccessful/i.test(singleLine);
+            return {
+                bankOrWalletName, transactionId, stanRef, amountNumeric, amountFormatted,
+                dateTime, parsedDate: parsedDate ? parsedDate.date : null, hasTime: parsedDate ? parsedDate.hasTime : false,
+                paymentStatus: failed ? 'Failed / Pending likha hai' : 'Successful / Paid',
+                senderInfo, receiverInfo, senderLast4, receiverLast4, receiverMatchesMerchant,
+                rawOcrSnippet: singleLine.slice(0,260)
+            };
+        }
+
+
+        function matchAgainstLoadedStatement(analysis) {
+            if (!statementTransactions || statementTransactions.length === 0) return { status: 'NO_PDF', checks: {} };
+            const rawTid = String(analysis.transactionId || '').replace(/[^0-9]/g, '');
+            const amt = Number(analysis.amountNumeric) || 0;
+            const sDate = analysis.parsedDate ? new Date(analysis.parsedDate) : null;
+            const checks = { tid:false, amount:false, date:false, sender:false, last4:false, receiver:!!analysis.receiverMatchesMerchant };
+
+            // 1. TID match — lekin amount AUR date bhi lazmi milay
+            if (rawTid.length >= 10) {
+                const hit = statementTransactions.find(t => t.tid === rawTid);
+                if (hit) {
+                    checks.tid = true;
+                    checks.amount = Math.abs(hit.amount - amt) < 0.01;
+                    checks.date = sDate && hit.dateObj ? sameDay(sDate, new Date(hit.dateObj)) : false;
+                    checks.sender = nameScore(analysis.senderInfo, hit.senderName) >= 0.5;
+                    checks.last4 = !!(analysis.senderLast4 && hit.last4Digits && analysis.senderLast4 === hit.last4Digits);
+                    if (checkDuplicateTidInHistory(hit.tid)) return { status:'DUPLICATE_USED', txn:hit, checks };
+                    if (checks.amount && (checks.date || !sDate)) return { status:'EXACT_TID_MATCH', txn:hit, checks };
+                    return { status:'TID_MISMATCH', txn:hit, checks };
+                }
+            }
+
+            // 2. Doosray bank se aayi payment — score system
+            //    amount 40 + naam 40 + aakhri 4 digit 30 + date 20 + time 10
+            if (amt > 0) {
+                const candidates = statementTransactions.filter(t => Math.abs(t.amount - amt) < 0.01);
+                let best = null;
+                for (const t of candidates) {
+                    let score = 0;
+                    const ns = nameScore(analysis.senderInfo, t.senderName);
+                    const nameHit = ns >= 0.5;
+                    const last4Hit = !!(analysis.senderLast4 && t.last4Digits && analysis.senderLast4 === t.last4Digits);
+                    const dateHit = !!(sDate && t.dateObj && sameDay(sDate, new Date(t.dateObj)));
+                    let timeHit = false;
+                    if (dateHit && analysis.hasTime && t.dateObj) {
+                        timeHit = Math.abs(sDate - new Date(t.dateObj)) <= 15*60*1000;
+                    }
+                    if (nameHit) score += 40;
+                    if (last4Hit) score += 30;
+                    if (dateHit) score += 20;
+                    if (timeHit) score += 10;
+                    if (!best || score > best.score) best = { txn:t, score, nameHit, last4Hit, dateHit, timeHit };
+                }
+                if (best && best.score >= 70 && (best.nameHit || best.last4Hit) && (best.dateHit || !sDate)) {
+                    checks.amount = true; checks.sender = best.nameHit; checks.last4 = best.last4Hit; checks.date = best.dateHit;
+                    if (checkDuplicateTidInHistory(best.txn.tid)) return { status:'DUPLICATE_USED', txn:best.txn, checks, score:best.score };
+                    return { status:'CROSS_BANK_MATCH', txn:best.txn, checks, score:best.score };
+                }
+                if (candidates.length) {
+                    checks.amount = true;
+                    if (best) { checks.sender = best.nameHit && best.dateHit; checks.last4 = best.last4Hit && best.dateHit; checks.date = best.dateHit; }
+                    // Statement purani hai? Screenshot ki date statement se aagay ki hai
+                    if (sDate && statementPeriod.to && sDate > new Date(statementPeriod.to)) {
+                        return { status:'STATEMENT_OLD', candidates, best, checks };
+                    }
+                    return { status:'AMOUNT_ONLY_MATCH', candidates, best, checks };
+                }
+            }
+
+            if (sDate && statementPeriod.to && sDate > new Date(statementPeriod.to)) {
+                return { status:'STATEMENT_OLD', candidates:[], checks };
+            }
+            return { status:'NOT_FOUND_IN_PDF', checks };
+        }
+
+        function buildStatementOnlyVerdict(extracted, stmtMatch, expectedAmount) {
+            let verdict = 'FAKE', confidencePercent = 95, forensicSummary = '', nextStep = '';
+            const redFlags = [];
+            const rs = n => 'Rs. ' + Number(n).toLocaleString();
+            // Purani TID ki pehchan: TID statement ki sab se bari TID se bohat peeche,
+            // lekin screenshot ki date statement ke baad ki
+            let oldTidWarning = false;
+            const tidNum = parseInt(String(extracted.transactionId||'').replace(/\D/g,''), 10);
+            if (tidNum && statementTransactions.length && extracted.parsedDate && statementPeriod.to
+                && new Date(extracted.parsedDate) > new Date(statementPeriod.to)) {
+                const maxTid = Math.max(...statementTransactions.map(t => parseInt(t.tid,10)||0));
+                if (maxTid && tidNum < maxTid - 100000000) oldTidWarning = true;
+            }
+
+            if (stmtMatch.status === 'DUPLICATE_USED') {
+                verdict = 'FAKE'; confidencePercent = 99;
+                forensicSummary = `Ye payment asal hai lekin pehle istemal ho chuki hai. ${rs(stmtMatch.txn.amount)} wali ye entry statement mein hai aur pehle check bhi ho chuki hai.`;
+                redFlags.push('Ek hi parchi dobara bheji gayi hai. Dobara package na dein.');
+                nextStep = 'Package NA dein — ye payment pehle istemal ho chuki hai.';
+            } else if (stmtMatch.status === 'EXACT_TID_MATCH') {
+                verdict = 'GENUINE'; confidencePercent = 100;
+                forensicSummary = `Payment mil gayi. TID, amount (${rs(stmtMatch.txn.amount)}) aur date — teeno statement se mil gaye. Bhejne wala: ${stmtMatch.txn.senderName}, ${stmtMatch.txn.dateTime} (Page ${stmtMatch.txn.page}).`;
+                nextStep = 'Package activate kar sakte hain.';
+            } else if (stmtMatch.status === 'CROSS_BANK_MATCH') {
+                verdict = 'GENUINE'; confidencePercent = 96;
+                forensicSummary = `Payment mil gayi. ${rs(stmtMatch.txn.amount)} ${stmtMatch.txn.senderName} ki taraf se statement mein maujood hai, ${stmtMatch.txn.dateTime} (Page ${stmtMatch.txn.page}). Amount, naam aur date mil gaye.`;
+                nextStep = 'Package activate kar sakte hain.';
+            } else if (stmtMatch.status === 'TID_MISMATCH') {
+                verdict = 'FAKE'; confidencePercent = 97;
+                const c = stmtMatch.checks || {};
+                forensicSummary = `Khatra! TID statement mein hai lekin ${!c.amount ? 'amount nahi milta' : 'date nahi milti'}. Statement wali asal entry: ${rs(stmtMatch.txn.amount)}, ${stmtMatch.txn.senderName}, ${stmtMatch.txn.dateTime}. Screenshot par ${extracted.amountFormatted}, ${extracted.dateTime} likha hai.`;
+                redFlags.push('Purani parchi par date ya amount badla gaya lagta hai.');
+                nextStep = 'Package NA dein — sender se asal payment mangwayein.';
+            } else if (stmtMatch.status === 'STATEMENT_OLD') {
+                verdict = 'SUSPICIOUS'; confidencePercent = 70;
+                forensicSummary = `Tasdeeq baqi hai. Screenshot ki date (${extracted.dateTime}) statement ki aakhri date (${statementPeriod.toText || ''}) se aagay ki hai, is liye ye payment is statement mein ho hi nahi sakti.`;
+                if (oldTidWarning) redFlags.push('TID ka number bohat purana lagta hai — nayi payment ki TID itni peeche ki nahi hoti. Purani parchi par nayi date ka shak hai.');
+                nextStep = oldTidWarning
+                    ? 'Package NA dein — TID purani lagti hai. Sender se fresh payment mangwayein, ya aaj tak ki statement load karke dobara check karein.'
+                    : 'Aaj tak ki fresh statement load karke dobara check karein.';
+            } else if (stmtMatch.status === 'AMOUNT_ONLY_MATCH') {
+                verdict = 'SUSPICIOUS'; confidencePercent = 70;
+                forensicSummary = `Tasdeeq baqi hai. ${extracted.amountFormatted} ki ${stmtMatch.candidates.length} entries statement mein hain, lekin bhejne walay ka naam/date is screenshot se nahi mila.`;
+                redFlags.push('Sirf amount mila hai — itna kaafi nahi hota.');
+                nextStep = 'Sender ka naam aur date statement mein khud mila kar dekhein, phir faisla karein.';
+            } else {
+                verdict = 'FAKE'; confidencePercent = 95;
+                forensicSummary = `Payment nahi mili. Na TID mila, na is amount aur naam ki entry statement mein hai.`;
+                if (oldTidWarning) redFlags.push('TID ka number bhi purana lagta hai.');
+                nextStep = 'Package NA dein — sender se asal payment mangwayein.';
+            }
+
+            if (!extracted.receiverMatchesMerchant && verdict === 'GENUINE') {
+                redFlags.push('Receiver ka naam/number screenshot mein saaf nahi — ek nazar khud dekh lein.');
+            }
+            if (expectedAmount && extracted.amountNumeric > 0 && Math.abs(extracted.amountNumeric - parseFloat(expectedAmount)) > 1) {
+                redFlags.push(`Aap ko ${rs(expectedAmount)} chahiye thay, screenshot mein ${rs(extracted.amountNumeric)} hain.`);
+            }
+            return { ...extracted, verdict, confidencePercent, forensicSummary, redFlags, nextStep };
+        }
+
+
+        function checkDuplicateTidInHistory(tid) {
+            if (!tid || tid === 'Not Visible') return false;
+            try {
+                const history = JSON.parse(localStorage.getItem('netcloud_nurar_history') || '[]');
+                return history.some(item => String(item.tid || '').replace(/[^0-9]/g, '') === String(tid));
+            } catch (e) {
+                return false;
+            }
+        }
+
+        // --- Display Results ---
+        function displayResults(res, customerRef, expectedAmount) {
+            document.getElementById('loadingState').classList.add('hidden');
+            const resultCard = document.getElementById('resultCard');
+            resultCard.classList.remove('hidden');
+
+            const stmtMatch = matchAgainstLoadedStatement(res);
+
+            // Store for history logging
+            currentAnalysisResult = {
+                ...res,
+                statementMatchStatus: stmtMatch.status,
+                statementMatchedTid: stmtMatch.txn ? stmtMatch.txn.tid : '',
+                customerRef: customerRef || 'Walk-in / Unspecified',
+                checkedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            };
+
+            const banner = document.getElementById('verdictBanner');
+            const icon = document.getElementById('verdictIcon');
+            const badge = document.getElementById('verdictBadge');
+            const title = document.getElementById('verdictTitle');
+            const conf = document.getElementById('confidenceScore');
+
+            const bankName = res.bankOrWalletName || 'Bank / Wallet';
+            document.getElementById('resBankBadge').textContent = `Bank: ${(bankName==='Raast' || bankName==='Bank / Mobile Wallet') && stmtMatch.txn && stmtMatch.txn.senderBank ? stmtMatch.txn.senderBank : bankName}`;
+
+            // Configure Banner Colors & Verdict
+            banner.className = 'p-5 sm:p-6 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ';
+            if (stmtMatch.status === 'DUPLICATE_USED') {
+                banner.classList.add('bg-gradient-to-r', 'from-red-700', 'to-rose-800');
+                icon.className = 'fa-solid fa-clone';
+                badge.textContent = '❌ DOBARA PARCHI';
+                title.textContent = `Payment pehle istemal ho chuki hai`;
+            } else if (res.verdict === 'GENUINE' && (stmtMatch.status === 'EXACT_TID_MATCH' || stmtMatch.status === 'CROSS_BANK_MATCH')) {
+                banner.classList.add('bg-gradient-to-r', 'from-emerald-600', 'to-teal-700');
+                icon.className = 'fa-solid fa-circle-check';
+                badge.textContent = '✅ STATEMENT SE MIL GAYI';
+                title.textContent = `Payment mil gayi`;
+            } else if (res.verdict === 'GENUINE') {
+                banner.classList.add('bg-gradient-to-r', 'from-emerald-600', 'to-teal-600');
+                icon.className = 'fa-solid fa-circle-check';
+                badge.textContent = '✅ PAYMENT MIL GAYI';
+                title.textContent = `Payment mil gayi`;
+            } else if (res.verdict === 'SUSPICIOUS') {
+                banner.classList.add('bg-gradient-to-r', 'from-amber-500', 'to-orange-600');
+                icon.className = 'fa-solid fa-triangle-exclamation';
+                badge.textContent = '⚠️ TASDEEQ BAQI HAI';
+                title.textContent = `Tasdeeq baqi hai`;
+            } else {
+                banner.classList.add('bg-gradient-to-r', 'from-red-600', 'to-rose-700');
+                icon.className = 'fa-solid fa-circle-xmark';
+                badge.textContent = '❌ PAYMENT NAHI MILI';
+                title.textContent = `Payment nahi mili`;
+            }
+
+            conf.textContent = `Yaqeen: ${res.confidencePercent}%`;
+
+            // Populate Extracted Fields
+            document.getElementById('resAmount').textContent = res.amountFormatted || `Rs. ${res.amountNumeric}`;
+            document.getElementById('resTid').textContent = res.transactionId || 'Not Found';
+            document.getElementById('resDateTime').textContent = res.dateTime || 'Not Visible';
+            document.getElementById('resStatus').textContent = res.paymentStatus || 'Unknown';
+            document.getElementById('resSender').textContent = res.senderInfo || 'Not Visible';
+            document.getElementById('resReceiver').textContent = res.receiverInfo || 'Not Visible';
+            document.getElementById('resSummary').textContent = res.forensicSummary;
+
+            // Business / Amount Cross-Check Box
+            const matchBox = document.getElementById('businessMatchBox');
+            const matchIcon = document.getElementById('businessMatchIcon');
+            const matchText = document.getElementById('businessMatchText');
+            let warnings = [];
+
+            if (!res.receiverMatchesMerchant) {
+                warnings.push(`<strong>Receiver check:</strong> Screenshot mein paise <em>"${res.receiverInfo}"</em> ko gaye dikh rahe hain — apne account (<strong>${merchantSettings.name}</strong>) se saaf match nahi hota.`);
+            }
+            if (expectedAmount && res.amountNumeric > 0 && Math.abs(res.amountNumeric - parseFloat(expectedAmount)) > 1) {
+                warnings.push(`<strong>Amount farq:</strong> Aap ko <strong>Rs. ${expectedAmount}</strong> chahiye thay, screenshot mein <strong>Rs. ${res.amountNumeric}</strong> hain.`);
+            }
+
+            if (warnings.length > 0) {
+                matchBox.className = 'mb-5 p-4 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs sm:text-sm flex items-start gap-3';
+                matchIcon.className = 'fa-solid fa-triangle-exclamation text-amber-600 mt-0.5 text-base';
+                matchText.innerHTML = warnings.join('<br>');
+                matchBox.classList.remove('hidden');
+            } else {
+                matchBox.className = 'mb-5 p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/70 text-emerald-800 text-xs sm:text-sm flex items-center gap-3';
+                matchIcon.className = 'fa-solid fa-user-check text-emerald-600 text-base';
+                matchText.innerHTML = `<strong>Receiver theek hai:</strong> Paise <strong>${merchantSettings.name}</strong> ke account mein gaye hain${expectedAmount ? ` aur amount bhi Rs. ${expectedAmount} se milta hai` : ''}.`;
+                matchBox.classList.remove('hidden');
+            }
+
+            // Statement Database Match Box — tick/cross + agla step (asaan Urdu)
+            const stmtBox = document.getElementById('statementMatchBox');
+            const stmtIcon = document.getElementById('statementMatchIcon');
+            const stmtText = document.getElementById('statementMatchText');
+            const c = stmtMatch.checks || {};
+            const tick = ok => ok ? '<span style="color:#059669;font-weight:700">✓</span>' : '<span style="color:#dc2626;font-weight:700">✗</span>';
+            const checkLines = [
+                `${tick(c.amount)} Amount mila (${res.amountFormatted})`,
+                `${tick(c.sender || c.last4)} Bhejne wala mila`,
+                `${tick(c.date)} Date mili (${res.dateTime})`,
+                `${tick(c.tid)} TID mila`,
+                `${tick(c.receiver)} Receiver apna account hai`
+            ].join('<br>');
+            const txnLine = stmtMatch.txn
+                ? `<div style="margin-top:6px">Statement wali entry: <strong>Rs. ${stmtMatch.txn.amount.toLocaleString()}</strong> — ${escapeHtml(stmtMatch.txn.senderName)}${stmtMatch.txn.senderBank ? ' ('+escapeHtml(stmtMatch.txn.senderBank)+')' : ''}, ${escapeHtml(stmtMatch.txn.dateTime)}, Page ${stmtMatch.txn.page}</div>`
+                : '';
+            const stepLine = res.nextStep ? `<div style="margin-top:8px;font-weight:700">Agla step: ${escapeHtml(res.nextStep)}</div>` : '';
+            if (stmtMatch.status === 'NO_PDF') {
+                stmtBox.classList.add('hidden');
+            } else {
+                stmtBox.classList.remove('hidden');
+                const good = res.verdict === 'GENUINE';
+                const mid = res.verdict === 'SUSPICIOUS';
+                stmtBox.className = 'mb-5 p-4 rounded-xl border text-xs sm:text-sm flex items-start gap-3 ' +
+                    (good ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : mid ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-red-300 bg-red-50 text-red-900');
+                stmtIcon.className = (good ? 'fa-solid fa-circle-check text-emerald-600' : mid ? 'fa-solid fa-circle-question text-amber-600' : 'fa-solid fa-circle-xmark text-red-600') + ' mt-0.5 text-base';
+                stmtText.innerHTML = checkLines + txnLine + stepLine;
+            }
+
+            // Red Flags List
+            const redFlagsContainer = document.getElementById('redFlagsContainer');
+            const redFlagsList = document.getElementById('redFlagsList');
+            redFlagsList.innerHTML = '';
+
+            if (res.redFlags && res.redFlags.length > 0) {
+                res.redFlags.forEach(flag => {
+                    const li = document.createElement('li');
+                    li.className = 'flex items-start gap-2';
+                    li.innerHTML = `<i class="fa-solid fa-circle-exclamation mt-1 text-xs shrink-0"></i><span>${flag}</span>`;
+                    redFlagsList.appendChild(li);
+                });
+                redFlagsContainer.classList.remove('hidden');
+            } else {
+                redFlagsContainer.classList.add('hidden');
+            }
+        }
+
+        // --- History Log Functions ---
+        function saveToHistory(silent = false) {
+            if (!currentAnalysisResult) return;
+            const history = JSON.parse(localStorage.getItem('netcloud_nurar_history') || '[]');
+            
+            const entry = {
+                id: Date.now(),
+                verdict: currentAnalysisResult.verdict,
+                tid: currentAnalysisResult.transactionId,
+                amount: currentAnalysisResult.amountFormatted || `Rs. ${currentAnalysisResult.amountNumeric}`,
+                customer: currentAnalysisResult.customerRef !== 'Walk-in / Unspecified' 
+                          ? currentAnalysisResult.customerRef 
+                          : (currentAnalysisResult.senderInfo || 'Unknown'),
+                time: currentAnalysisResult.checkedAt
+            };
+
+            history.unshift(entry);
+            if (history.length > 30) history.pop();
+            localStorage.setItem('netcloud_nurar_history', JSON.stringify(history));
+            renderHistory();
+            if (!silent) showToast('Saved to NETCLOUD NURAR Verification Log!', 'success');
+        }
+
+        function renderHistory() {
+            const tbody = document.getElementById('historyTableBody');
+            const history = JSON.parse(localStorage.getItem('netcloud_nurar_history') || '[]');
+
+            if (history.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-slate-400 text-xs">No saved verifications yet.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = history.map(item => {
+                let badgeClass = 'bg-emerald-100 text-emerald-700';
+                if (item.verdict === 'SUSPICIOUS') badgeClass = 'bg-amber-100 text-amber-700';
+                if (item.verdict === 'FAKE') badgeClass = 'bg-red-100 text-red-700';
+
+                return `
+                    <tr class="hover:bg-slate-50/80 transition">
+                        <td class="py-2.5 px-2">
+                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${badgeClass}">${item.verdict}</span>
+                        </td>
+                        <td class="py-2.5 px-2 font-mono text-xs font-semibold text-slate-700">${item.tid}</td>
+                        <td class="py-2.5 px-2 font-bold text-slate-800">${item.amount}</td>
+                        <td class="py-2.5 px-2 text-slate-600 truncate max-w-[140px]">${item.customer}</td>
+                        <td class="py-2.5 px-2 text-right text-slate-400 text-xs">${item.time}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function clearHistory() {
+            localStorage.removeItem('netcloud_nurar_history');
+            renderHistory();
+            showToast('Verification log cleared.', 'info');
+        }
+
+        function copySummaryToClipboard() {
+            if (!currentAnalysisResult) return;
+            const r = currentAnalysisResult;
+            const text = `NETCLOUD NURAR Payment Check
+Result: ${r.verdict==='GENUINE'?'✅ Payment mil gayi':r.verdict==='SUSPICIOUS'?'⚠️ Tasdeeq baqi hai':'❌ Payment nahi mili'}
+Bank: ${r.bankOrWalletName||'N/A'}
+Amount: ${r.amountFormatted}
+TID: ${r.transactionId}
+Date: ${r.dateTime}
+Bhejne wala: ${r.senderInfo}
+Receiver: ${r.receiverInfo}
+Customer ID: ${r.customerRef}
+Agla step: ${r.nextStep||''}`;
+            
+            navigator.clipboard.writeText(text).then(() => {
+                showToast('Verification summary copied to clipboard!', 'success');
+            });
+        }
+    </script>
+</body>
+</html>
